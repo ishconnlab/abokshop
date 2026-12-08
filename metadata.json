@@ -1,0 +1,6 @@
+{
+  "name": "aBOKI' Shop — Luxury Monochrome Footwear",
+  "description": "Minimalist black and white luxury footwear storefront inspired by Dutch contemporary shoemaking. Shop sneakers, Chelsea boots, and architectural loafers with EU size filtering and seamless checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
