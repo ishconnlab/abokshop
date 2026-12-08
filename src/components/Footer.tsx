@@ -437,13 +437,13 @@ export function Footer({
           >
             <span>{t('footer.devByLabel')}</span>
             <a
-              href="https://www.ishconnect.rw"
+              href="https://portfolio.ishconnect.rw/"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Visit Ish Connect website (www.ishconnect.rw)"
+              aria-label="Visit Ish's portfolio (portfolio.ishconnect.rw)"
               className="font-bold text-black underline underline-offset-4 hover:text-neutral-600 transition-colors"
             >
-              (www.ishconnect.rw)
+              (portfolio.ishconnect.rw)
             </a>
           </div>
         </div>

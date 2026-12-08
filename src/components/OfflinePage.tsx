@@ -7,7 +7,7 @@ import { handleProductImageError } from '../utils/shopLogic';
 
 interface OfflinePageProps {
   savedBagCount: number;
-  onRestored: () => void;
+  onRestored: () => Promise<void> | void;
   onDismissPreview?: () => void;
 }
 
@@ -25,12 +25,13 @@ export function OfflinePage({
     setStatusError(null);
     try {
       const health = await apiFetchHealth();
-      if (health.ok) {
-        onDismissPreview?.();
-        onRestored();
-      }
-    } catch {
-      setStatusError(t('offline.subtitle'));
+      if (!health.ok) throw new Error(t('offline.subtitle'));
+      await onRestored();
+      onDismissPreview?.();
+    } catch (error) {
+      setStatusError(
+        error instanceof Error ? error.message : t('offline.subtitle')
+      );
     } finally {
       setChecking(false);
     }

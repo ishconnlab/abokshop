@@ -81,18 +81,33 @@ export interface CustomerAuthPayload {
 
 export type AuthRoleHint = 'admin' | 'customer' | 'auto';
 
+const configuredApiBaseUrl =
+  typeof import.meta.env === 'undefined'
+    ? ''
+    : import.meta.env.VITE_API_BASE_URL?.trim() || '';
+
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'https://abokshop.onrender.com'
+  configuredApiBaseUrl || 'https://abokshop.onrender.com'
 ).replace(/\/+$/, '');
 
 export const apiHttp = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
-  headers: {
-    'Content-Type': 'application/json',
-    'X-Requested-With': 'XMLHttpRequest',
-  },
+  timeout: 30000,
 });
+
+function toApiError(err: unknown): Error {
+  if (axios.isAxiosError(err)) {
+    const serverErr = (
+      err.response?.data as { error?: string } | undefined
+    )?.error;
+    if (serverErr) return new Error(serverErr);
+    if (!err.response) {
+      return new Error('Network connection interrupted. Please retry.');
+    }
+    return new Error(`Request failed (${err.response.status}).`);
+  }
+  return err instanceof Error ? err : new Error('Request failed.');
+}
 
 function resolveTokenForRole(role?: AuthRoleHint): string | null {
   if (role === 'admin') return adminBearerToken;
@@ -134,34 +149,28 @@ async function apiRequest<T>(
 
     return payload.data as T;
   } catch (err) {
-    if (axios.isAxiosError(err)) {
-      const serverErr = (err.response?.data as { error?: string } | undefined)
-        ?.error;
-      if (serverErr) {
-        throw new Error(serverErr);
-      }
-      if (!err.response) {
-        throw new Error('Network connection interrupted. Please retry.');
-      }
-      throw new Error(`Request failed (${err.response.status}).`);
-    }
-    throw err instanceof Error ? err : new Error('Request failed.');
+    throw toApiError(err);
   }
 }
 
 // Public & Read APIs via Axios + Express
 export async function apiFetchHealth(): Promise<ApiHealthPayload> {
-  const response = await apiHttp.get<ApiHealthPayload>('/api/health');
-  return response.data;
+  try {
+    const response = await apiHttp.get<ApiHealthPayload>('/api/health');
+    return response.data;
+  } catch (err) {
+    throw toApiError(err);
+  }
 }
 
 export function fetchBootstrapState(
-  guestThreadId?: string
+  guestThreadId?: string,
+  role: AuthRoleHint = 'auto'
 ): Promise<BootstrapPayload> {
   const qs = guestThreadId
     ? `?guestThreadId=${encodeURIComponent(guestThreadId)}`
     : '';
-  return apiRequest<BootstrapPayload>(`/api/bootstrap${qs}`, { role: 'auto' });
+  return apiRequest<BootstrapPayload>(`/api/bootstrap${qs}`, { role });
 }
 
 export function apiFetchProducts(): Promise<Product[]> {
@@ -176,26 +185,61 @@ export function apiFetchSettings(): Promise<StoreSettings> {
   return apiRequest<StoreSettings>('/api/settings');
 }
 
-export function apiFetchOrders(): Promise<OrderReceipt[]> {
-  return apiRequest<OrderReceipt[]>('/api/orders', { role: 'auto' });
+export function apiFetchOrders(
+  role: AuthRoleHint = 'auto'
+): Promise<OrderReceipt[]> {
+  return apiRequest<OrderReceipt[]>('/api/orders', { role });
 }
 
-export function apiFetchChats(guestThreadId?: string): Promise<ChatMessage[]> {
+export function apiFetchChats(
+  guestThreadId?: string,
+  role: AuthRoleHint = 'auto'
+): Promise<ChatMessage[]> {
   const qs = guestThreadId
     ? `?guestThreadId=${encodeURIComponent(guestThreadId)}`
     : '';
-  return apiRequest<ChatMessage[]>(`/api/chats${qs}`, { role: 'auto' });
+  return apiRequest<ChatMessage[]>(`/api/chats${qs}`, { role });
 }
 
 export function apiFetchNotifications(
-  guestThreadId?: string
+  guestThreadId?: string,
+  role: AuthRoleHint = 'auto'
 ): Promise<AdminNotification[]> {
   const qs = guestThreadId
     ? `?guestThreadId=${encodeURIComponent(guestThreadId)}`
     : '';
   return apiRequest<AdminNotification[]>(`/api/notifications${qs}`, {
-    role: 'auto',
+    role,
   });
+}
+
+export interface PaymentProofUploadPayload {
+  url: string;
+  publicId: string;
+  fileName: string;
+  uploadedAt: string;
+  momoReference?: string;
+  storage: 'cloudinary' | 'local-preview';
+}
+
+export async function apiUploadProof(input: {
+  dataUrl: string;
+  fileName: string;
+  orderNumber?: string;
+  momoReference?: string;
+}): Promise<PaymentProofUploadPayload> {
+  try {
+    const response = await apiHttp.post<PaymentProofUploadPayload>(
+      '/api/upload-proof',
+      input
+    );
+    if (!response.data?.url) {
+      throw new Error('Unexpected payment proof upload response.');
+    }
+    return response.data;
+  } catch (err) {
+    throw toApiError(err);
+  }
 }
 
 export function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
@@ -337,10 +381,13 @@ export function apiResetAdminData(): Promise<{
   });
 }
 
-export function apiCreateOrder(order: OrderReceipt): Promise<OrderReceipt> {
+export function apiCreateOrder(
+  order: OrderReceipt,
+  role: 'admin' | 'customer'
+): Promise<OrderReceipt> {
   return apiRequest<OrderReceipt>('/api/orders', {
     method: 'POST',
-    role: 'auto',
+    role,
     body: order,
   });
 }
@@ -353,7 +400,7 @@ export function apiAttachPaymentProof(
     `/api/orders/${encodeURIComponent(orderNumber)}/proof`,
     {
       method: 'PATCH',
-      role: 'auto',
+      role: 'customer',
       body: paymentProof,
     }
   );

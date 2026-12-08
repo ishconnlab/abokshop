@@ -33,7 +33,7 @@ interface AdminOrdersViewProps {
   initialSearch?: string;
   onUpdateOrderStatus: (orderNumber: string, status: OrderStatus) => void;
   onVerifyOrderPayment: (orderNumber: string) => void;
-  onCreateManualOrder: (order: OrderReceipt) => void;
+  onCreateManualOrder: (order: OrderReceipt) => Promise<OrderReceipt>;
   onDeleteOrder: (orderNumber: string) => void;
   onOpenReviewModal: (orderNumber: string) => void;
   onOpenCertModal: (orderNumber: string) => void;
@@ -115,6 +115,8 @@ export function AdminOrdersView({
   const [manualMethod, setManualMethod] = useState<PaymentMethod>('momo');
   const [manualProductId, setManualProductId] = useState(products[0]?.id || '');
   const [manualSize, setManualSize] = useState<number>(42);
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
@@ -144,8 +146,9 @@ export function AdminOrdersView({
     URL.revokeObjectURL(url);
   };
 
-  const handleSubmitManualOrder = (e: React.FormEvent) => {
+  const handleSubmitManualOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (manualSubmitting) return;
     const chosenProduct =
       products.find((p) => p.id === manualProductId) || products[0];
     if (!chosenProduct || !manualName.trim() || !manualPhone.trim()) return;
@@ -190,12 +193,22 @@ export function AdminOrdersView({
       totals,
     };
 
-    onCreateManualOrder(created);
-    setManualOpen(false);
-    setManualName('');
-    setManualAddress('');
-    setManualEmail('');
-    onOpenCertModal(created.orderNumber);
+    setManualError(null);
+    setManualSubmitting(true);
+    try {
+      const saved = await onCreateManualOrder(created);
+      setManualOpen(false);
+      setManualName('');
+      setManualAddress('');
+      setManualEmail('');
+      onOpenCertModal(saved.orderNumber);
+    } catch (error) {
+      setManualError(
+        error instanceof Error ? error.message : 'Unable to save this order.'
+      );
+    } finally {
+      setManualSubmitting(false);
+    }
   };
 
   return (
@@ -280,12 +293,18 @@ export function AdminOrdersView({
             </div>
             <button
               type="button"
+              disabled={manualSubmitting}
               onClick={() => setManualOpen(false)}
               className="text-xs font-semibold text-neutral-600 hover:text-black underline"
             >
               Cancel
             </button>
           </div>
+          {manualError && (
+            <p role="alert" className="text-sm font-medium text-red-700">
+              {manualError}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <input
               type="text"
@@ -370,9 +389,12 @@ export function AdminOrdersView({
           </div>
           <button
             type="submit"
+            disabled={manualSubmitting}
             className="w-full sm:w-auto rounded-lg bg-black text-white px-5 py-2.5 min-h-[42px] text-xs font-semibold hover:bg-neutral-800 transition-colors"
           >
-            Create Order &amp; Issue PDF Certificate
+            {manualSubmitting
+              ? 'Saving Order...'
+              : 'Create Order & Issue PDF Certificate'}
           </button>
         </form>
       )}

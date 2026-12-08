@@ -25,6 +25,8 @@ export function VerifyOrderPage({
   const [qrUrl, setQrUrl] = useState('');
   const [remoteOrder, setRemoteOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   const normalized = queryCode.trim().toUpperCase();
   const localMatch = orders.find(
@@ -37,16 +39,25 @@ export function VerifyOrderPage({
   useEffect(() => {
     if (localMatch || !normalized) {
       setLoading(false);
+      setRemoteOrder(null);
+      setLookupError(null);
       return;
     }
     let active = true;
+    setRemoteOrder(null);
+    setLookupError(null);
     setLoading(true);
     apiVerifyOrderByCode(normalized)
       .then((fetched) => {
         if (active) setRemoteOrder(fetched);
       })
-      .catch(() => {
-        if (active) setRemoteOrder(null);
+      .catch((error: unknown) => {
+        if (active) {
+          setRemoteOrder(null);
+          setLookupError(
+            error instanceof Error ? error.message : 'Unable to verify this order.'
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -54,7 +65,7 @@ export function VerifyOrderPage({
     return () => {
       active = false;
     };
-  }, [localMatch, normalized]);
+  }, [localMatch, normalized, retryCount]);
 
   useEffect(() => {
     if (!order) return;
@@ -78,6 +89,23 @@ export function VerifyOrderPage({
         {loading ? (
           <div className="border border-neutral-200 bg-[#F5F5F5] p-10 text-center text-sm text-neutral-700">
             Checking verification record...
+          </div>
+        ) : !order && lookupError ? (
+          <div
+            role="alert"
+            className="border-2 border-red-300 bg-red-50 p-8 text-center space-y-3"
+          >
+            <h1 className="text-2xl font-bold uppercase tracking-tight">
+              Verification Lookup Failed
+            </h1>
+            <p className="text-sm text-red-900">{lookupError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="rounded-full bg-black px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white"
+            >
+              Retry
+            </button>
           </div>
         ) : !order ? (
           <div className="border-2 border-black bg-[#F5F5F5] p-8 text-center space-y-3">

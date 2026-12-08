@@ -1,6 +1,14 @@
 import { Bell, MessageCircle, X } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AsSeenOnSection } from './components/CraftSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -10,6 +18,7 @@ import { DEFAULT_STORE_SETTINGS } from './data/adminSeed';
 import { PRODUCTS as DEFAULT_PRODUCTS } from './data/catalog';
 import {
   AdminAuthPayload,
+  BootstrapPayload,
   apiAdminDeleteOrder,
   apiAdminMarkWhatsapp,
   apiAdminUpdateOrderStatus,
@@ -24,7 +33,6 @@ import {
   apiSendChatMessage,
   apiUpdateProduct,
   apiUpdateSettings,
-  apiFetchHealth,
   CustomerAuthPayload,
   fetchBootstrapState,
   getAdminToken,
@@ -252,6 +260,34 @@ function RouteFallback() {
   );
 }
 
+function ApiErrorNotice({
+  message,
+  onDismiss,
+}: {
+  message: string | null;
+  onDismiss: () => void;
+}) {
+  if (!message) return null;
+
+  return (
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="fixed top-4 right-4 z-[200] flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-xl border border-red-300 bg-white p-4 text-sm text-red-900 shadow-xl"
+    >
+      <p className="flex-1">{message}</p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss API error"
+        className="shrink-0 text-red-700 hover:text-red-950"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
   const { t } = useTranslation();
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
@@ -274,6 +310,7 @@ export default function App() {
     useState<AdminNotification | null>(null);
   const [socketStatus, setSocketStatus] =
     useState<SocketConnectionStatus>('connecting');
+  const [apiErrorMessage, setApiErrorMessage] = useState<string | null>(null);
 
   const activeCustomerThreadId = useMemo(
     () => resolveCustomerThreadId(currentAccount, guestThreadId),
@@ -337,6 +374,22 @@ export default function App() {
   const productsRef = useRef<Product[]>(products);
   const toastTimerRef = useRef<number | null>(null);
 
+  const reportApiError = useCallback((error: unknown) => {
+    setApiErrorMessage(
+      error instanceof Error ? error.message : 'The API request failed.'
+    );
+  }, []);
+
+  const applyBootstrapState = useCallback((boot: BootstrapPayload) => {
+    if (Array.isArray(boot.products)) setProducts(boot.products);
+    if (boot.settings) setStoreSettings(boot.settings);
+    if (boot.adminAuthStatus) setAdminAuthStatus(boot.adminAuthStatus);
+    if (Array.isArray(boot.orders)) setOrders(boot.orders);
+    if (Array.isArray(boot.chatMessages)) setChatMessages(boot.chatMessages);
+    if (Array.isArray(boot.notifications)) setNotifications(boot.notifications);
+    setApiErrorMessage(null);
+  }, []);
+
   useEffect(() => {
     currentPageRef.current = currentPage;
   }, [currentPage]);
@@ -370,25 +423,34 @@ export default function App() {
     };
   }, []);
 
+  const bootstrapRole =
+    currentPage === 'admin'
+      ? 'admin'
+      : currentAccount
+        ? 'customer'
+        : currentAdmin
+          ? 'admin'
+          : 'auto';
+
   // Initial public catalog + settings bootstrap from backend REST API
   useEffect(() => {
-    fetchBootstrapState(guestThreadId)
+    let active = true;
+    fetchBootstrapState(guestThreadId, bootstrapRole)
       .then((boot) => {
-        if (Array.isArray(boot.products) && boot.products.length > 0) {
-          setProducts(boot.products);
-        }
-        if (boot.settings) setStoreSettings(boot.settings);
-        if (boot.adminAuthStatus) setAdminAuthStatus(boot.adminAuthStatus);
-        if (Array.isArray(boot.orders)) setOrders(boot.orders);
-        if (Array.isArray(boot.chatMessages)) setChatMessages(boot.chatMessages);
-        if (Array.isArray(boot.notifications)) {
-          setNotifications(boot.notifications);
-        }
+        if (active) applyBootstrapState(boot);
       })
-      .catch(() => {
-        // Fallback smoothly to catalog defaults while server initializes
+      .catch((error: unknown) => {
+        if (active) reportApiError(error);
       });
-  }, [guestThreadId]);
+    return () => {
+      active = false;
+    };
+  }, [
+    applyBootstrapState,
+    bootstrapRole,
+    guestThreadId,
+    reportApiError,
+  ]);
 
   const sendSocketAuthHandshake = () => {
     socketRef.current?.send('ws:auth', {
@@ -829,6 +891,7 @@ export default function App() {
   };
 
   const handleAdminAuthenticated = (payload: AdminAuthPayload) => {
+    setApiErrorMessage(null);
     setCurrentAdmin(payload.admin);
     setOrders(payload.orders);
     setChatMessages(payload.chatMessages);
@@ -840,19 +903,25 @@ export default function App() {
   };
 
   const handleSignOutAdmin = async () => {
-    await logoutAdminAccount();
-    setCurrentAdmin(null);
-    setOrders([]);
-    setNotifications([]);
-    sendSocketAuthHandshake();
+    try {
+      await logoutAdminAccount();
+    } catch (error) {
+      reportApiError(error);
+    } finally {
+      setCurrentAdmin(null);
+      setOrders([]);
+      setNotifications([]);
+      sendSocketAuthHandshake();
+    }
   };
 
   const handleCustomerAuthenticated = (payload: CustomerAuthPayload) => {
+    setApiErrorMessage(null);
     setCurrentAccount(payload.account);
     setOrders(payload.orders);
     setChatMessages(payload.chatMessages);
     setNotifications(payload.notifications);
-    if (payload.products.length > 0) setProducts(payload.products);
+    if (Array.isArray(payload.products)) setProducts(payload.products);
     if (payload.settings) setStoreSettings(payload.settings);
     sendSocketAuthHandshake();
     setIsAccountModalOpen(false);
@@ -863,16 +932,21 @@ export default function App() {
   };
 
   const handleSignOutAccount = async () => {
-    await logoutCustomerAccount();
-    setCurrentAccount(null);
-    setOrders([]);
-    setNotifications([]);
-    setChatMessages([]);
-    sendSocketAuthHandshake();
+    try {
+      await logoutCustomerAccount();
+    } catch (error) {
+      reportApiError(error);
+    } finally {
+      setCurrentAccount(null);
+      setOrders([]);
+      setNotifications([]);
+      setChatMessages([]);
+      sendSocketAuthHandshake();
+    }
   };
 
   const handleOrderComplete = async (receipt: OrderReceipt) => {
-    const saved = await apiCreateOrder(receipt).catch(() => receipt);
+    const saved = await apiCreateOrder(receipt, 'customer');
     const upperNum = saved.orderNumber.toUpperCase();
     if (!sessionCreatedOrdersRef.current.includes(upperNum)) {
       sessionCreatedOrdersRef.current.push(upperNum);
@@ -885,29 +959,38 @@ export default function App() {
     );
     setCart([]);
     setPromoCode('');
+    return saved;
   };
 
   const handleAttachPaymentProof = async (
     orderNumber: string,
     proof: PaymentProof
   ) => {
-    const updated = await apiAttachPaymentProof(orderNumber, proof).catch(
-      () => null
-    );
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.orderNumber === orderNumber ? updated || { ...o, paymentProof: proof } : o
-      )
-    );
+    try {
+      const updated = await apiAttachPaymentProof(orderNumber, proof);
+      setOrders((prev) =>
+        prev.map((order) =>
+          order.orderNumber === orderNumber ? updated : order
+        )
+      );
+    } catch (error) {
+      reportApiError(error);
+    }
   };
 
   const handleCreateManualOrder = async (newOrder: OrderReceipt) => {
-    const saved = await apiCreateOrder(newOrder).catch(() => newOrder);
-    setOrders((prev) =>
-      prev.some((o) => o.orderNumber === saved.orderNumber)
-        ? prev
-        : [saved, ...prev]
-    );
+    try {
+      const saved = await apiCreateOrder(newOrder, 'admin');
+      setOrders((prev) =>
+        prev.some((o) => o.orderNumber === saved.orderNumber)
+          ? prev
+          : [saved, ...prev]
+      );
+      return saved;
+    } catch (error) {
+      reportApiError(error);
+      throw error;
+    }
   };
 
   const handleUpdateOrderStatus = async (
@@ -919,8 +1002,8 @@ export default function App() {
       setOrders((prev) =>
         prev.map((o) => (o.orderNumber === orderNumber ? updated : o))
       );
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -930,8 +1013,8 @@ export default function App() {
       setOrders((prev) =>
         prev.map((o) => (o.orderNumber === orderNumber ? updated : o))
       );
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -941,8 +1024,8 @@ export default function App() {
       setOrders((prev) =>
         prev.map((o) => (o.orderNumber === orderNumber ? updated : o))
       );
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -950,8 +1033,8 @@ export default function App() {
     try {
       await apiAdminDeleteOrder(orderNumber);
       setOrders((prev) => prev.filter((o) => o.orderNumber !== orderNumber));
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -961,8 +1044,8 @@ export default function App() {
       setProducts((prev) =>
         prev.some((p) => p.id === created.id) ? prev : [created, ...prev]
       );
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -973,8 +1056,8 @@ export default function App() {
       if (selectedProduct?.id === saved.id) {
         setSelectedProduct(saved);
       }
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -982,8 +1065,8 @@ export default function App() {
     try {
       await apiDeleteProduct(productId);
       setProducts((prev) => prev.filter((p) => p.id !== productId));
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -991,8 +1074,9 @@ export default function App() {
     try {
       const saved = await apiUpdateSettings(nextSettings);
       setStoreSettings(saved);
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
+      throw error;
     }
   };
 
@@ -1037,8 +1121,9 @@ export default function App() {
       setChatMessages((prev) =>
         prev.map((m) => (m.id === msgId ? saved : m))
       );
-    } catch {
-      // Keep local message visible if offline
+    } catch (error) {
+      setChatMessages((prev) => prev.filter((message) => message.id !== msgId));
+      reportApiError(error);
     }
   };
 
@@ -1055,10 +1140,17 @@ export default function App() {
     id: string,
     audience: 'admin' | 'customer'
   ) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
-    void apiMarkNotificationRead(id, audience).catch(() => undefined);
+    void apiMarkNotificationRead(id, audience)
+      .then(() => {
+        setNotifications((prev) =>
+          prev.map((notification) =>
+            notification.id === id
+              ? { ...notification, read: true }
+              : notification
+          )
+        );
+      })
+      .catch(reportApiError);
   };
 
   const handleMarkAllNotificationsRead = (audience: 'admin' | 'customer') => {
@@ -1067,12 +1159,17 @@ export default function App() {
         (n) => n.id
       )
     );
-    setNotifications((prev) =>
-      prev.map((n) => (targetIds.has(n.id) ? { ...n, read: true } : n))
-    );
-    void apiMarkAllNotificationsRead(audience, activeCustomerThreadId).catch(
-      () => undefined
-    );
+    void apiMarkAllNotificationsRead(audience, activeCustomerThreadId)
+      .then(() => {
+        setNotifications((prev) =>
+          prev.map((notification) =>
+            targetIds.has(notification.id)
+              ? { ...notification, read: true }
+              : notification
+          )
+        );
+      })
+      .catch(reportApiError);
   };
 
   const handleResetDemoData = async () => {
@@ -1083,8 +1180,8 @@ export default function App() {
       setChatMessages(fresh.chatMessages);
       setStoreSettings(fresh.settings);
       setNotifications(fresh.notifications);
-    } catch {
-      // Ignore if session expired
+    } catch (error) {
+      reportApiError(error);
     }
   };
 
@@ -1151,10 +1248,11 @@ export default function App() {
         <Suspense fallback={<RouteFallback />}>
           <OfflinePage
             savedBagCount={totals.itemCount}
-            onRestored={() => {
+            onRestored={async () => {
+              const boot = await fetchBootstrapState(guestThreadId, bootstrapRole);
+              applyBootstrapState(boot);
               setIsOnline(true);
               setIsOfflinePreview(false);
-              void apiFetchHealth().catch(() => {});
             }}
             onDismissPreview={() => {
               if (window.location.search.includes('offline=1')) {
@@ -1174,56 +1272,66 @@ export default function App() {
   if (currentPage === 'admin') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense fallback={<RouteFallback />}>
-          {!currentAdmin ? (
-            <AdminAuthScreen
-              initialStatus={adminAuthStatus}
-              onAuthenticated={handleAdminAuthenticated}
-              onBackHome={handleGoHome}
-            />
-          ) : (
-            <AdminPanelPage
-              adminUser={currentAdmin}
-              adminAuthStatus={adminAuthStatus}
-              products={products}
-              orders={orders}
-              chatMessages={chatMessages}
-              storeSettings={storeSettings}
-              notifications={adminNotifications}
-              socketStatus={socketStatus}
-              latestToastNotification={
-                latestToastNotification &&
-                (!latestToastNotification.audience ||
-                  latestToastNotification.audience === 'admin')
-                  ? latestToastNotification
-                  : null
-              }
-              onExitAdmin={handleGoHome}
-              onSignOutAdmin={() => void handleSignOutAdmin()}
-              onPreviewProduct={handleSelectProduct}
-              onUpdateOrderStatus={(n, s) => void handleUpdateOrderStatus(n, s)}
-              onVerifyOrderPayment={(n) => void handleVerifyOrderPayment(n)}
-              onMarkWhatsappSent={(n) => void handleMarkWhatsappSent(n)}
-              onCreateManualOrder={(o) => void handleCreateManualOrder(o)}
-              onDeleteOrder={(n) => void handleDeleteOrder(n)}
-              onAddProduct={(p) => void handleAddProduct(p)}
-              onUpdateProduct={(p) => void handleUpdateProduct(p)}
-              onDeleteProduct={(id) => void handleDeleteProduct(id)}
-              onAdminSendChat={handleAdminSendChat}
-              onUpdateSettings={(s) => void handleUpdateSettings(s)}
-              onToggleAdminRegistration={handleToggleAdminRegistration}
-              onResetDemoData={() => void handleResetDemoData()}
-              onOpenVerifyRoute={handleOpenVerifyRoute}
-              onMarkNotificationRead={(id) =>
-                handleMarkNotificationRead(id, 'admin')
-              }
-              onMarkAllNotificationsRead={() =>
-                handleMarkAllNotificationsRead('admin')
-              }
-              onDismissToast={() => setLatestToastNotification(null)}
-            />
-          )}
-        </Suspense>
+        <>
+          <ApiErrorNotice
+            message={apiErrorMessage}
+            onDismiss={() => setApiErrorMessage(null)}
+          />
+          <Suspense fallback={<RouteFallback />}>
+            {!currentAdmin ? (
+              <AdminAuthScreen
+                initialStatus={adminAuthStatus}
+                onAuthenticated={handleAdminAuthenticated}
+                onBackHome={handleGoHome}
+              />
+            ) : (
+              <AdminPanelPage
+                adminUser={currentAdmin}
+                adminAuthStatus={adminAuthStatus}
+                products={products}
+                orders={orders}
+                chatMessages={chatMessages}
+                storeSettings={storeSettings}
+                notifications={adminNotifications}
+                socketStatus={socketStatus}
+                latestToastNotification={
+                  latestToastNotification &&
+                  (!latestToastNotification.audience ||
+                    latestToastNotification.audience === 'admin')
+                    ? latestToastNotification
+                    : null
+                }
+                onExitAdmin={handleGoHome}
+                onSignOutAdmin={() => void handleSignOutAdmin()}
+                onPreviewProduct={handleSelectProduct}
+                onUpdateOrderStatus={(n, s) =>
+                  void handleUpdateOrderStatus(n, s)
+                }
+                onVerifyOrderPayment={(n) =>
+                  void handleVerifyOrderPayment(n)
+                }
+                onMarkWhatsappSent={(n) => void handleMarkWhatsappSent(n)}
+                onCreateManualOrder={handleCreateManualOrder}
+                onDeleteOrder={(n) => void handleDeleteOrder(n)}
+                onAddProduct={(p) => void handleAddProduct(p)}
+                onUpdateProduct={(p) => void handleUpdateProduct(p)}
+                onDeleteProduct={(id) => void handleDeleteProduct(id)}
+                onAdminSendChat={handleAdminSendChat}
+                onUpdateSettings={handleUpdateSettings}
+                onToggleAdminRegistration={handleToggleAdminRegistration}
+                onResetDemoData={() => void handleResetDemoData()}
+                onOpenVerifyRoute={handleOpenVerifyRoute}
+                onMarkNotificationRead={(id) =>
+                  handleMarkNotificationRead(id, 'admin')
+                }
+                onMarkAllNotificationsRead={() =>
+                  handleMarkAllNotificationsRead('admin')
+                }
+                onDismissToast={() => setLatestToastNotification(null)}
+              />
+            )}
+          </Suspense>
+        </>
       </MotionConfig>
     );
   }
@@ -1231,41 +1339,49 @@ export default function App() {
   if (currentPage === 'account') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense fallback={<RouteFallback />}>
-          <CustomerAccountPage
-            account={currentAccount}
-            threadId={activeCustomerThreadId}
-            orders={orders}
-            products={products}
-            wishlistIds={wishlistIds}
-            chatMessages={customerThreadMessages}
-            notifications={customerNotifications}
-            storeSettings={storeSettings}
-            socketStatus={socketStatus}
-            latestToastNotification={
-              latestToastNotification &&
-              latestToastNotification.audience === 'customer'
-                ? latestToastNotification
-                : null
-            }
-            onExitAccount={handleGoHome}
-            onAuthenticate={handleCustomerAuthenticated}
-            onSignOut={() => void handleSignOutAccount()}
-            onSendMessage={(msg) => void handleSendChatMessage(msg)}
-            onAttachPaymentProof={(n, p) => void handleAttachPaymentProof(n, p)}
-            onOpenVerifyRoute={handleOpenVerifyRoute}
-            onSelectProduct={handleSelectProduct}
-            onQuickAdd={handleAddToBag}
-            onExploreCollection={() => handleNavigateCollection('all', 'all')}
-            onMarkNotificationRead={(id) =>
-              handleMarkNotificationRead(id, 'customer')
-            }
-            onMarkAllNotificationsRead={() =>
-              handleMarkAllNotificationsRead('customer')
-            }
-            onDismissToast={() => setLatestToastNotification(null)}
+        <>
+          <ApiErrorNotice
+            message={apiErrorMessage}
+            onDismiss={() => setApiErrorMessage(null)}
           />
-        </Suspense>
+          <Suspense fallback={<RouteFallback />}>
+            <CustomerAccountPage
+              account={currentAccount}
+              threadId={activeCustomerThreadId}
+              orders={orders}
+              products={products}
+              wishlistIds={wishlistIds}
+              chatMessages={customerThreadMessages}
+              notifications={customerNotifications}
+              storeSettings={storeSettings}
+              socketStatus={socketStatus}
+              latestToastNotification={
+                latestToastNotification &&
+                latestToastNotification.audience === 'customer'
+                  ? latestToastNotification
+                  : null
+              }
+              onExitAccount={handleGoHome}
+              onAuthenticate={handleCustomerAuthenticated}
+              onSignOut={() => void handleSignOutAccount()}
+              onSendMessage={(msg) => void handleSendChatMessage(msg)}
+              onAttachPaymentProof={(n, p) =>
+                void handleAttachPaymentProof(n, p)
+              }
+              onOpenVerifyRoute={handleOpenVerifyRoute}
+              onSelectProduct={handleSelectProduct}
+              onQuickAdd={handleAddToBag}
+              onExploreCollection={() => handleNavigateCollection('all', 'all')}
+              onMarkNotificationRead={(id) =>
+                handleMarkNotificationRead(id, 'customer')
+              }
+              onMarkAllNotificationsRead={() =>
+                handleMarkAllNotificationsRead('customer')
+              }
+              onDismissToast={() => setLatestToastNotification(null)}
+            />
+          </Suspense>
+        </>
       </MotionConfig>
     );
   }
@@ -1273,6 +1389,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen flex flex-col bg-white text-black">
+        <ApiErrorNotice
+          message={apiErrorMessage}
+          onDismiss={() => setApiErrorMessage(null)}
+        />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-black focus:text-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold"
@@ -1639,7 +1759,7 @@ export default function App() {
               items={cart}
               promoCode={promoCode}
               onClose={() => setIsCheckoutOpen(false)}
-              onOrderComplete={(receipt) => void handleOrderComplete(receipt)}
+              onOrderComplete={handleOrderComplete}
             />
           )}
         </Suspense>

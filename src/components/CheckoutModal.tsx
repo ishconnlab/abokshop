@@ -38,7 +38,7 @@ interface CheckoutModalProps {
   items: CartItem[];
   promoCode: string;
   onClose: () => void;
-  onOrderComplete: (receipt: OrderReceipt) => void;
+  onOrderComplete: (receipt: OrderReceipt) => Promise<OrderReceipt>;
 }
 
 const INITIAL_FORM: CheckoutForm = {
@@ -70,7 +70,9 @@ export function CheckoutModal({
   const [momoReference, setMomoReference] = useState('');
   const [paymentProof, setPaymentProof] = useState<PaymentProof | null>(null);
   const [proofUploading, setProofUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [proofError, setProofError] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
@@ -137,8 +139,9 @@ export function CheckoutModal({
     }
   };
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const enforcedForm: CheckoutForm = {
       ...form,
       paymentMethod: 'momo',
@@ -179,12 +182,23 @@ export function CheckoutModal({
       totals,
     };
 
-    setReceipt(orderReceipt);
-    setStep('confirmed');
-    onOrderComplete(orderReceipt);
+    setSubmissionError(null);
+    setIsSubmitting(true);
+    try {
+      const savedReceipt = await onOrderComplete(orderReceipt);
+      setReceipt(savedReceipt);
+      setStep('confirmed');
+    } catch (err) {
+      setSubmissionError(
+        err instanceof Error ? err.message : 'Unable to submit your order.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCloseModal = () => {
+    if (isSubmitting) return;
     if (step === 'confirmed') {
       setStep('shipping');
       setForm(INITIAL_FORM);
@@ -200,11 +214,11 @@ export function CheckoutModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isSubmitting, onClose]);
 
   return (
     <AnimatePresence>
@@ -810,18 +824,25 @@ export function CheckoutModal({
                                 {proofError}
                               </p>
                             )}
+                            {submissionError && (
+                              <p role="alert" className="text-xs font-semibold text-red-700">
+                                {submissionError}
+                              </p>
+                            )}
                           </div>
                         </div>
 
                         <button
                           type="submit"
-                          disabled={proofUploading}
+                          disabled={proofUploading || isSubmitting}
                           data-testid="checkout-submit-btn"
                           className="w-full min-h-[50px] rounded-full bg-black text-white text-xs font-bold uppercase tracking-[0.16em] hover:bg-neutral-800 transition-colors tabular-nums disabled:opacity-50"
                         >
                           {proofUploading
                             ? 'Uploading Proof...'
-                            : `Submit MoMo Order — ${formatCurrency(totals.total)}`}
+                            : isSubmitting
+                              ? 'Submitting Order...'
+                              : `Submit MoMo Order — ${formatCurrency(totals.total)}`}
                         </button>
                       </motion.form>
                     )}

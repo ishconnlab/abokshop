@@ -59,8 +59,14 @@ export function AdminAuthScreen({
           setMode('register');
         }
       })
-      .catch(() => {
-        // Ignore transient status fetch failure
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load administrator status.'
+          );
+        }
       });
     return () => {
       active = false;

@@ -1,5 +1,5 @@
-import axios from 'axios';
 import type { SyntheticEvent } from 'react';
+import { apiUploadProof } from '../services/apiClient';
 import {
   CartItem,
   CartTotals,
@@ -361,36 +361,12 @@ export async function uploadPaymentProofFile(
     reader.readAsDataURL(file);
   });
 
-  let payload: {
-    error?: string;
-    url?: string;
-    publicId?: string;
-    fileName?: string;
-    uploadedAt?: string;
-    momoReference?: string;
-    storage?: 'cloudinary' | 'local-preview';
-  };
-
-  try {
-    const response = await axios.post('/api/upload-proof', {
-      dataUrl,
-      fileName: file.name,
-      orderNumber: options?.orderNumber || '',
-      momoReference: options?.momoReference || '',
-    });
-    payload = response.data;
-  } catch (err) {
-    if (axios.isAxiosError(err)) {
-      const serverErr = (err.response?.data as { error?: string } | undefined)
-        ?.error;
-      throw new Error(serverErr || 'Unable to upload payment proof.');
-    }
-    throw new Error('Unable to upload payment proof.');
-  }
-
-  if (!payload?.url) {
-    throw new Error(payload?.error || 'Unable to upload payment proof.');
-  }
+  const payload = await apiUploadProof({
+    dataUrl,
+    fileName: file.name,
+    orderNumber: options?.orderNumber || '',
+    momoReference: options?.momoReference || '',
+  });
 
   return {
     url: payload.url,

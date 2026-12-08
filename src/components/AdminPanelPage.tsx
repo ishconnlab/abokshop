@@ -52,13 +52,13 @@ interface AdminPanelPageProps {
   onUpdateOrderStatus: (orderNumber: string, status: OrderStatus) => void;
   onVerifyOrderPayment: (orderNumber: string) => void;
   onMarkWhatsappSent: (orderNumber: string) => void;
-  onCreateManualOrder: (order: OrderReceipt) => void;
+  onCreateManualOrder: (order: OrderReceipt) => Promise<OrderReceipt>;
   onDeleteOrder: (orderNumber: string) => void;
   onAddProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
   onDeleteProduct: (productId: string) => void;
   onAdminSendChat: (threadId: string, text: string) => void;
-  onUpdateSettings: (settings: StoreSettings) => void;
+  onUpdateSettings: (settings: StoreSettings) => Promise<void> | void;
   onToggleAdminRegistration: (enabled: boolean) => Promise<void> | void;
   onResetDemoData: () => void;
   onOpenVerifyRoute: (code: string) => void;

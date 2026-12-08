@@ -11,7 +11,7 @@ interface AdminSettingsViewProps {
   orders: OrderReceipt[];
   storeSettings: StoreSettings;
   adminAuthStatus: AdminAuthStatus;
-  onUpdateSettings: (settings: StoreSettings) => void;
+  onUpdateSettings: (settings: StoreSettings) => Promise<void> | void;
   onToggleAdminRegistration: (enabled: boolean) => Promise<void> | void;
   onResetDemoData: () => void;
   onOpenCertModal: (orderNumber: string) => void;
@@ -31,6 +31,7 @@ export function AdminSettingsView({
   const [qrLookupCode, setQrLookupCode] = useState('');
   const [settingsDraft, setSettingsDraft] = useState<StoreSettings>(storeSettings);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [togglingReg, setTogglingReg] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
@@ -47,11 +48,19 @@ export function AdminSettingsView({
       )
     : null;
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateSettings(settingsDraft);
-    setSettingsSavedMsg(true);
-    window.setTimeout(() => setSettingsSavedMsg(false), 2400);
+    setSettingsError(null);
+    setSettingsSavedMsg(false);
+    try {
+      await onUpdateSettings(settingsDraft);
+      setSettingsSavedMsg(true);
+      window.setTimeout(() => setSettingsSavedMsg(false), 2400);
+    } catch (error) {
+      setSettingsError(
+        error instanceof Error ? error.message : 'Unable to save store settings.'
+      );
+    }
   };
 
   const handleToggleRegistration = async () => {
@@ -299,6 +308,11 @@ export function AdminSettingsView({
           {settingsSavedMsg && (
             <p role="status" className="text-xs font-semibold text-emerald-700">
               Store settings saved across Storefront &amp; PDF generator.
+            </p>
+          )}
+          {settingsError && (
+            <p role="alert" className="text-xs font-semibold text-red-700">
+              {settingsError}
             </p>
           )}
         </form>
