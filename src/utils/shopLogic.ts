@@ -273,7 +273,9 @@ export function buildVerificationUrl(
 ): string {
   const origin =
     baseUrl ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://abokishop.com');
+    (typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://abokshop.vercel.app');
   return `${origin.replace(/\/$/, '')}/#/verify/${verificationCode}`;
 }
 

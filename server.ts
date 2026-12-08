@@ -326,10 +326,7 @@ export async function createServerApp(options?: { listen?: boolean }) {
     }
 
     const isSameHost = originHost === req.get('host');
-    const isLocalDevelopment =
-      process.env.NODE_ENV !== 'production' &&
-      /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(originHost);
-    if (!isSameHost && !isLocalDevelopment && !allowedOrigins.includes(origin)) {
+    if (!isSameHost && !allowedOrigins.includes(origin)) {
       return res.status(403).json({ ok: false, error: 'Origin not allowed.' });
     }
 

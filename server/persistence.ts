@@ -83,7 +83,7 @@ export function createDefaultDatabase(): PersistedDatabase {
     settings: {
       ...DEFAULT_STORE_SETTINGS,
       websiteUrl:
-        process.env.PUBLIC_STORE_URL?.trim() || 'https://abokishop.com',
+        process.env.PUBLIC_STORE_URL?.trim() || 'https://abokshop.vercel.app',
       adminRegistrationEnabled: true,
     },
   };

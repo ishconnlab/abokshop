@@ -9,7 +9,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   websiteUrl:
     typeof window !== 'undefined'
       ? window.location.origin
-      : 'https://abokishop.com',
+      : 'https://abokshop.vercel.app',
   promoCode: 'ABOKI10',
   location: STORE_CONTACT.location,
   adminRegistrationEnabled: true,

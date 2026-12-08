@@ -3,21 +3,21 @@
 Full-stack storefront with a React/Vite frontend, Express API, MongoDB
 persistence, Axios HTTP requests, and WebSocket updates.
 
-## Local development
+## Start the app
 
 1. Copy `.env.example` to `.env`.
-2. Set `MONGODB_URI` if you want to use MongoDB locally. Without it, the API
-   uses its local development store.
-3. Run `npm install` and then `npm run dev`.
-4. Open `http://localhost:3000`. The API health endpoint is
-   `http://localhost:3000/api/health`.
+2. Run `npm ci` and then `npm run dev`.
+3. API and WebSocket requests default to the live Render service. The live
+   storefront is [https://abokshop.vercel.app](https://abokshop.vercel.app);
+   API health is available at
+   [https://abokshop.onrender.com/api/health](https://abokshop.onrender.com/api/health).
 
 ## Production deployment
 
 - **Render** runs the Express API, WebSocket server, and built frontend.
 - **Vercel** serves the frontend as a static SPA. Its fallback rewrite supports
   refreshing client-side routes.
-- Set Vercel's `VITE_API_BASE_URL` to the Render service origin. Configure
+- Set Vercel's `VITE_API_BASE_URL` to `https://abokshop.onrender.com`. Configure
   `MONGODB_URI`, Cloudinary, `PUBLIC_STORE_URL`, and `CORS_ORIGINS` in Render.
 - Keep secrets such as the MongoDB URI and Cloudinary credentials on Render;
   they do not belong in Vercel's frontend environment.

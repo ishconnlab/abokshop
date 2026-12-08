@@ -81,11 +81,12 @@ export interface CustomerAuthPayload {
 
 export type AuthRoleHint = 'admin' | 'customer' | 'auto';
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'https://abokshop.onrender.com'
+).replace(/\/+$/, '');
 
 export const apiHttp = axios.create({
-  baseURL: API_BASE_URL || '/',
+  baseURL: API_BASE_URL,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
