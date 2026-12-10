@@ -17,8 +17,8 @@ Configure these values in the Render service environment:
 | `CLOUDINARY_API_KEY` | Cloudinary API key (recommended) |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret (server-side only) |
 | `CLOUDINARY_UPLOAD_PRESET` | Optional alternative to the API key/secret pair |
-| `PUBLIC_STORE_URL` | `https://abokshop.vercel.app` |
-| `CORS_ORIGINS` | `https://abokshop.vercel.app` (add any custom storefront origin, comma-separated) |
+| `PUBLIC_STORE_URL` | `https://aboki.ishconnect.rw` |
+| `CORS_ORIGINS` | `https://aboki.ishconnect.rw` (add any custom storefront origin, comma-separated) |
 
 Set either the Cloudinary API key and secret together or an upload preset.
 MongoDB and Cloudinary are required for production operation. Render supplies

@@ -100,7 +100,7 @@ test('all 7 Mongoose models are registered and validate valid payloads synchrono
     brandName: "aBOKI' Shop",
     phone: '+250 794701058',
     whatsappNumber: '+250794701058',
-    websiteUrl: 'https://abokshop.vercel.app',
+    websiteUrl: 'https://aboki.ishconnect.rw',
     promoCode: 'ABOKI10',
     location: 'Kigali',
     adminRegistrationEnabled: true,

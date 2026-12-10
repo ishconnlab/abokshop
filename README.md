@@ -8,7 +8,7 @@ persistence, Axios HTTP requests, and WebSocket updates.
 1. Copy `.env.example` to `.env`.
 2. Run `npm ci` and then `npm run dev`.
 3. API and WebSocket requests default to the live Render service. The live
-   storefront is [https://abokshop.vercel.app](https://abokshop.vercel.app);
+   storefront is [https://aboki.ishconnect.rw](https://aboki.ishconnect.rw);
    API health is available at
    [https://abokshop.onrender.com/api/health](https://abokshop.onrender.com/api/health).
 

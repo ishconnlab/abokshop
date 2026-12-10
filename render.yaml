@@ -13,7 +13,7 @@ services:
       - key: MONGODB_URI
         sync: false
       - key: CORS_ORIGINS
-        value: https://abokshop.vercel.app
+        value: https://aboki.ishconnect.rw
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
@@ -23,4 +23,4 @@ services:
       - key: CLOUDINARY_UPLOAD_PRESET
         sync: false
       - key: PUBLIC_STORE_URL
-        value: https://abokshop.vercel.app
+        value: https://aboki.ishconnect.rw

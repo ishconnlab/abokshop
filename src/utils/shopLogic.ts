@@ -275,7 +275,7 @@ export function buildVerificationUrl(
     baseUrl ||
     (typeof window !== 'undefined'
       ? window.location.origin
-      : 'https://abokshop.vercel.app');
+      : 'https://aboki.ishconnect.rw');
   return `${origin.replace(/\/$/, '')}/#/verify/${verificationCode}`;
 }
 
