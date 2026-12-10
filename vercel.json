@@ -9,6 +9,10 @@
       "destination": "/favicon.svg"
     },
     {
+      "source": "/api/(.*)",
+      "destination": "https://abokshop.onrender.com/api/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

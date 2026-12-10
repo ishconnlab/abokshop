@@ -7,18 +7,18 @@ persistence, Axios HTTP requests, and WebSocket updates.
 
 1. Copy `.env.example` to `.env`.
 2. Run `npm ci` and then `npm run dev`.
-3. API and WebSocket requests default to the live Render service. The live
-   storefront is [https://aboki.ishconnect.rw](https://aboki.ishconnect.rw);
-   API health is available at
-   [https://abokshop.onrender.com/api/health](https://abokshop.onrender.com/api/health).
+3. The live storefront is [https://aboki.ishconnect.rw](https://aboki.ishconnect.rw).
+   Vercel rewrites `/api/*` to the Render service, and API health is available
+   at [https://aboki.ishconnect.rw/api/health](https://aboki.ishconnect.rw/api/health).
 
 ## Production deployment
 
 - **Render** runs the Express API, WebSocket server, and built frontend.
 - **Vercel** serves the frontend as a static SPA. Its fallback rewrite supports
   refreshing client-side routes.
-- Set Vercel's `VITE_API_BASE_URL` to `https://abokshop.onrender.com`. Configure
-  `MONGODB_URI`, Cloudinary, `PUBLIC_STORE_URL`, and `CORS_ORIGINS` in Render.
+- Leave Vercel's `VITE_API_BASE_URL` unset; `/api/*` is proxied to Render.
+  Configure `MONGODB_URI`, Cloudinary, `PUBLIC_STORE_URL`, and `CORS_ORIGINS`
+  in Render.
 - Keep secrets such as the MongoDB URI and Cloudinary credentials on Render;
   they do not belong in Vercel's frontend environment.
 - Production requires MongoDB and Cloudinary to be configured. Render's

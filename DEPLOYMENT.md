@@ -27,17 +27,14 @@ MongoDB and Cloudinary are required for production operation. Render supplies
 ## Vercel
 
 Import the same repository as a Vercel project. The included `vercel.json`
-builds `dist` and falls back to `index.html` for client-side route refreshes.
-Set this environment variable for Production (and Preview if previews should
-use the same API):
+builds `dist`, rewrites `/api/*` to the Render service, and falls back to
+`index.html` for client-side route refreshes. API calls stay same-origin, so
+the storefront works on networks that block `onrender.com`.
 
-| Variable | Value |
-| --- | --- |
-| `VITE_API_BASE_URL` | `https://abokshop.onrender.com` (no path or trailing slash) |
-
-Redeploy Vercel after changing this variable. The browser uses this origin for
-Axios API requests and the WebSocket connection. Do not put MongoDB or
-Cloudinary secrets in Vercel.
+Do not set `VITE_API_BASE_URL` on Vercel; leaving it unset makes Axios call
+`/api` on the storefront origin. The WebSocket endpoint still connects to the
+API host directly, so live sync requires that host to be reachable. Do not put
+MongoDB or Cloudinary secrets in Vercel.
 
 If you use a custom Vercel domain, add that exact origin to Render's
 `CORS_ORIGINS` and redeploy Render. Check

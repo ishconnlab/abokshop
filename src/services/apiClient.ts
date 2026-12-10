@@ -86,13 +86,11 @@ const configuredApiBaseUrl =
     ? ''
     : import.meta.env.VITE_API_BASE_URL?.trim() || '';
 
-export const API_BASE_URL = (
-  configuredApiBaseUrl || 'https://abokshop.onrender.com'
-).replace(/\/+$/, '');
+export const API_BASE_URL = configuredApiBaseUrl.replace(/\/+$/, '');
 
 export const apiHttp = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30000,
+  timeout: 60000,
 });
 
 function toApiError(err: unknown): Error {
